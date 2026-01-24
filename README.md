@@ -192,7 +192,7 @@ We spent hours researching IG2's file formats, testing different approaches, and
 - Hex editing attempts (unsuccessful for larger maps)
 
 Contributions welcome! If you discover new techniques or find ways to work around the size limitation, please open an issue or PR.
-
+---
 ## Technical Details
 
 ### Why 256x256 Limitation?
@@ -216,6 +216,8 @@ The tool generates 8-bit palette BMP files, which IG2 requires:
 - **Not** compressed (IG2 doesn't support RLE)
 - Must use exactly 256-color palette
 
+  
+---
 ## 🐛 Troubleshooting
 
 ### "Import fails" or "Map looks wrong"
