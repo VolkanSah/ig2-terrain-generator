@@ -52,7 +52,7 @@ Despite using the correct IG2 water color codes, the imported terrain sometimes 
 
 ```bash
 # Clone this repository
-git clone https://github.com/yourusername/ig2-terrain-generator.git
+git clone https://github.com//volkansah/ig2-terrain-generator.git
 cd ig2-terrain-generator
 
 # Install dependencies
