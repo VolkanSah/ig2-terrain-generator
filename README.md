@@ -238,26 +238,8 @@ No. This is a confirmed IG2 engine limitation. Options:
 2. Import 256x256, then manually expand in editor
 3. Build larger maps entirely by hand in editor
 
-## 📄 License
-
-MIT License - Feel free to use, modify, and distribute!
-
-## Credits
-
-- **Development**: Collaborative effort between human creativity and Claude.ai (Anthropic)
-- **Research**: IG2 Steam Community (special thanks to user 'pastuh')
-- **Testing**: Hours of trial and error to confirm limitations
-- **Inspiration**: The IG2 modding community keeping this 2002 game alive!
-
-## 📧 Contact
-
-Found a bug? Have an idea? Open an issue on GitHub!
 
 
-
-**Made with ❤️ for the Industry Giant 2 community**
-
-*"After hours of research with Claude.ai, we proved 256x256 is the limit - but hey, at least we automated it!"* 😄
 
 ---
 
@@ -285,4 +267,23 @@ Even with Claude's help, we hit a brick wall: **IG2's engine is hardcoded to 256
 
 **Lesson learned:** Old games have old quirks, and even AI can't magically fix hardcoded engine limits. But combining human persistence with AI assistance? That gets results! 🚀
 
+Cheers.
+
+
+## Credits
+
+- **Development**: Collaborative effort between human creativity and Claude.ai (Anthropic)
+- **Research**: IG2 Steam Community (special thanks to user 'pastuh')
+- **Testing**: Hours of trial and error to confirm limitations
+- **Inspiration**: The IG2 modding community keeping this 2002 game alive!
+
+## Contact
+
+Found a bug? Have an idea? Open an issue on GitHub! Please! Do not let old cool games die! IG 4 is shit!
+
+
+
+**Made with ❤️ for the Industry Giant 2 community**
+
+*"After hours of research with Claude.ai, we proved 256x256 is the limit - but hey, at least we automated it!"* 😄
 
