@@ -1,4 +1,5 @@
 # Industry Giant 2 - Terrain Map Generator
+###### with europe map example
 
 **Automatically generate terrain maps for Industry Giant 2 from real-world map images!**
 
