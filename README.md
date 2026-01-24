@@ -1,10 +1,11 @@
 # Industry Giant 2 - Terrain Map Generator
+![Version](https://img.shields.io/badge/version-1.0.0-blue)
+![Python](https://img.shields.io/badge/python-3.7+-green)
 ###### with europe map example
 
 **Automatically generate terrain maps for Industry Giant 2 from real-world map images!**
 
-![Version](https://img.shields.io/badge/version-1.0.0-blue)
-![Python](https://img.shields.io/badge/python-3.7+-green)
+
 
 ##  What is this?
 
