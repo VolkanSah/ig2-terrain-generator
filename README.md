@@ -4,7 +4,6 @@
 
 ![Version](https://img.shields.io/badge/version-1.0.0-blue)
 ![Python](https://img.shields.io/badge/python-3.7+-green)
-![License](https://img.shields.io/badge/license-MIT-orange)
 
 ##  What is this?
 
@@ -164,9 +163,9 @@ generate_terrain_map("map.png", "out.bmp", enable_debug=True)
 **Input:** AI-generated colored map of Europe (1024x1024 source, resized to 256x256)
 
 **Output:** IG2 terrain bitmap with:
-- ✅ European continent shapes clearly visible
-- ✅ Country borders and landmasses accurate
-- ✅ Alps, Pyrenees, Scandinavian mountains detected
+-  European continent shapes clearly visible
+-  Country borders and landmasses accurate
+-  Alps, Pyrenees, Scandinavian mountains detected
 - ⚠️ Water areas show as brown (needs manual fix)
 
 **Time saved:** 
@@ -177,7 +176,7 @@ generate_terrain_map("map.png", "out.bmp", enable_debug=True)
 **Recommended workflow:**
 1. Generate map with this tool (10 seconds)
 2. Import into IG2 Editor
-3. Verify land shapes look correct ✅
+3. Verify land shapes look correct 
 4. Paint water areas manually (5-10 minutes)
 5. Add cities and infrastructure!
 
@@ -258,3 +257,31 @@ Found a bug? Have an idea? Open an issue on GitHub!
 **Made with ❤️ for the Industry Giant 2 community**
 
 *"After hours of research with Claude.ai, we proved 256x256 is the limit - but hey, at least we automated it!"* 😄
+
+---
+
+## 🎮 Background Story
+
+After years away from Industry Giant 2, I wanted to dive back in - especially since **Industry Giant 4 turned out to be a disappointment**. 
+
+The problem? IG2's default maps are completely worn out after 20+ years. Building custom maps manually takes 2-3 hours of tedious clicking. As a lazy developer, I thought: *"There must be a better way!"*
+
+### The Development Journey (aka Bug Hell)
+
+What seemed like a simple project turned into a multi-day debugging marathon:
+
+1. **First attempt with DeepSeek** - Let's just say it struggled with basic syntax (missing brackets, anyone? 🤦‍♂️). Despite the hype, it wasn't up to the task.
+
+2. **Second attempt with Google Gemini** - My usual go-to for quick tasks, but even Gemini couldn't crack IG2's quirky terrain format. 
+
+3. **Final attempt with Claude.ai** - After hours of collaborative debugging, testing different approaches, and diving deep into IG2's engine limitations, we finally got it working!
+
+### The Reality Check
+
+Even with Claude's help, we hit a brick wall: **IG2's engine is hardcoded to 256x256 for terrain imports**. We tried everything - different formats, hex editing, analyzing .ter files - but the limitation is baked into the game engine.
+
+**The result?** A working terrain generator that saves hours of work, even if it's "only" 256x256. Sometimes you have to work within limitations rather than fight them.
+
+**Lesson learned:** Old games have old quirks, and even AI can't magically fix hardcoded engine limits. But combining human persistence with AI assistance? That gets results! 🚀
+
+
