@@ -1,4 +1,4 @@
-# IG2 Terrainbitmap Generator
+# IG2 Terrainbitmap Generator + Europa Map
 
 Erzeugt aus einem Kartenbild eine 256×256-BMP für den Terrainimport im Industry Giant 2 Map Editor.
 
