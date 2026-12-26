@@ -1,13 +1,19 @@
 """
-IG2 Terrainbitmap Generator - GUI
-=================================
-- Bild auswaehlen (PNG/JPG/BMP), Wasser-Schwelle per Schieberegler justieren
-- Vorschau der erkannten Terrains
-- Palettenindex pro Terrain einstellbar (wird in ig2_terrain_config.json gespeichert)
-- Ausgabe: 256x256 8-Bit-BMP mit der IG2-Palette (ig2_palette.act)
+IG2 Terrain Bitmap Generator - GUI
+==================================
+Turns a map image into a 256x256 8-bit BMP for the terrain import of
+Industry Giant 2 (Map Editor -> Terrain -> Load Terrainbitmap).
 
-Benoetigt: Python 3, Pillow, NumPy  (tkinter ist bei python.org-Installern dabei)
+- Pick an image (PNG, JPG, BMP)
+- Tune the water threshold with the slider; the preview shows detected water
+- Set the palette index for every terrain type
+- Save as an 8-bit BMP that uses the IG2 palette (ig2_palette.act)
+
+Requirements: Python 3, Pillow, NumPy (tkinter ships with python.org installers)
     pip install pillow numpy
+
+Run:  python ig2_terrain_gui.py
+Test: python ig2_terrain_gui.py --selftest
 """
 import json
 import os
@@ -23,29 +29,33 @@ PALETTE_FILE = os.path.join(HERE, "ig2_palette.act")
 CONFIG_FILE = os.path.join(HERE, "ig2_terrain_config.json")
 MAP_SIZE = 256
 
-# Terrains, die das Skript unterscheiden kann (Reihenfolge = Anzeige in der GUI)
+# Terrain types the generator can detect (order = order in the GUI)
 TERRAINS = [
-    ("water",       "Wasser"),
-    ("grass_mid",   "Gras (mittel)"),
-    ("grass_light", "Gras (hell) / Wueste"),
-    ("mountain",    "Gebirge / Gestein"),
-    ("cliff",       "Klippe"),
+    ("water",       "Water"),
+    ("grass_mid",   "Grass (medium) - green areas"),
+    ("grass_light", "Grass (light) / desert - pale areas"),
+    ("mountain",    "Mountains / rock - grey areas"),
+    ("cliff",       "Cliff (reserved)"),
 ]
 
-# Gesicherte Bedeutungen (Stand: Recherche). Alles andere = "offen".
-KNOWN_MEANINGS = {
-    0: "weiss - vermutlich Standard/Leerfeld (nicht bestaetigt)",
-    11: "Sumpf? (Steam-Thread, Hinweis aus Einzeltest, nicht bestaetigt)",
-}
+# Defaults. 13 = water (confirmed in the editor). 0-3 = observed in tests, see README.
+DEFAULT_INDEX = {"water": 13, "grass_mid": 1, "grass_light": 0, "mountain": 2, "cliff": 3}
 
-# Platzhalter: Indizes muessen per IG2-Test bestaetigt werden
-DEFAULT_INDEX = {"water": 0, "grass_mid": 1, "grass_light": 2, "mountain": 3, "cliff": 4}
+# Known meanings of palette numbers (see docs/palette_overview.md)
+KNOWN_MEANINGS = {
+    13: "Water (lake, dark blue-green) - confirmed in editor test",
+    1: "Grass medium - observed in test, please verify",
+    0: "Grass light - observed in test, please verify",
+    2: "Mountains - observed in test, please verify",
+    3: "Brown (beach / desert) - observed in test, not confirmed",
+}
 
 
 def load_palette(path=PALETTE_FILE):
-    data = open(path, "rb").read()
+    with open(path, "rb") as f:
+        data = f.read()
     if len(data) < 768:
-        raise ValueError("Palettendatei zu kurz: " + path)
+        raise ValueError("Palette file too short: " + path)
     return [tuple(data[i:i + 3]) for i in range(0, 768, 3)]
 
 
@@ -53,8 +63,11 @@ def load_config():
     if os.path.exists(CONFIG_FILE):
         with open(CONFIG_FILE, "r", encoding="utf-8") as f:
             cfg = json.load(f)
-        return {"threshold": cfg.get("threshold", 100),
-                "index": {k: int(cfg.get("index", {}).get(k, DEFAULT_INDEX[k])) for k in DEFAULT_INDEX}}
+        index = cfg.get("index", {})
+        return {
+            "threshold": int(cfg.get("threshold", 100)),
+            "index": {k: int(index.get(k, DEFAULT_INDEX[k])) for k in DEFAULT_INDEX},
+        }
     return {"threshold": 100, "index": dict(DEFAULT_INDEX)}
 
 
@@ -64,7 +77,7 @@ def save_config(threshold, index):
 
 
 def classify(arr, blue_threshold):
-    """Liefert pro Pixel einen Terrain-Namen (Heuristik aus dem Original-Skript)."""
+    """Return a terrain name per pixel (colour rules, see README 'Known pitfalls')."""
     r, g, b = [arr[:, :, i].astype(float) for i in range(3)]
     water = (b > r + 20) & (b > g + 20) & (b > blue_threshold)
     land = ~water
@@ -102,9 +115,9 @@ def save_bmp(idx, out_path, palette):
 class App(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title("IG2 Terrainbitmap Generator")
-        self.geometry("880x620")
-        self.minsize(820, 560)
+        self.title("IG2 Terrain Bitmap Generator")
+        self.geometry("900x640")
+        self.minsize(840, 580)
 
         self.palette = load_palette()
         cfg = load_config()
@@ -123,65 +136,66 @@ class App(tk.Tk):
     def _build_ui(self):
         top = ttk.Frame(self, padding=8)
         top.pack(fill="x")
-        ttk.Button(top, text="Bild waehlen ...", command=self.choose_file).pack(side="left")
-        self.file_label = ttk.Label(top, text="(keine Datei)")
+        ttk.Button(top, text="Choose image ...", command=self.choose_file).pack(side="left")
+        self.file_label = ttk.Label(top, text="(no file selected)")
         self.file_label.pack(side="left", padx=10)
 
         self.nb = ttk.Notebook(self)
         self.nb.pack(fill="both", expand=True, padx=8, pady=(0, 8))
         map_tab = ttk.Frame(self.nb, padding=8)
         nums_tab = ttk.Frame(self.nb, padding=8)
-        self.nb.add(map_tab, text="Karte")
-        self.nb.add(nums_tab, text="Terrain-Nummern")
+        self.nb.add(map_tab, text="Map")
+        self.nb.add(nums_tab, text="Palette numbers")
         self._build_numbers_tab(nums_tab)
+
         body = ttk.Frame(map_tab)
         body.pack(fill="both", expand=True)
 
         left = ttk.Frame(body)
         left.pack(side="left", fill="y", padx=(0, 12))
 
-        thr = ttk.LabelFrame(left, text="Wasser-Erkennung", padding=8)
+        thr = ttk.LabelFrame(left, text="Water detection", padding=8)
         thr.pack(fill="x")
-        ttk.Label(thr, text="Blau-Schwelle (50-150):").pack(anchor="w")
+        ttk.Label(thr, text="Blue threshold (50-150):").pack(anchor="w")
         ttk.Scale(thr, from_=50, to=150, orient="horizontal", length=260,
                   command=lambda v: self.threshold.set(int(float(v)))).pack(anchor="w")
         ttk.Label(thr, textvariable=self.threshold).pack(anchor="w")
-        ttk.Label(thr, text="niedriger = mehr Wasser, hoeher = weniger", foreground="#555").pack(anchor="w")
+        ttk.Label(thr, text="lower = more water, higher = less", foreground="#555").pack(anchor="w")
 
-        idx = ttk.LabelFrame(left, text="Palettenindex je Terrain (0-255)", padding=8)
+        idx = ttk.LabelFrame(left, text="Palette number per terrain (0-255)", padding=8)
         idx.pack(fill="x", pady=10)
         for key, label in TERRAINS:
             row = ttk.Frame(idx)
             row.pack(fill="x", pady=2)
-            ttk.Label(row, text=label, width=22).pack(side="left")
+            ttk.Label(row, text=label, width=32).pack(side="left")
             ttk.Spinbox(row, from_=0, to=255, width=6, textvariable=self.index_vars[key]).pack(side="left")
-        ttk.Label(idx, text="Indizes erst nach IG2-Test setzen!", foreground="#b00").pack(anchor="w", pady=(6, 0))
+        ttk.Label(idx, text="Numbers are only partly confirmed - check in the editor!",
+                  foreground="#b00").pack(anchor="w", pady=(6, 0))
 
         self.stats = ttk.Label(left, text="", justify="left")
         self.stats.pack(anchor="w", pady=6)
 
-        ttk.Button(left, text="Speichern als BMP ...", command=self.save).pack(anchor="w", pady=6)
+        ttk.Button(left, text="Save as BMP ...", command=self.save).pack(anchor="w", pady=6)
 
-        right = ttk.LabelFrame(body, text="Vorschau (256x256, 2x)", padding=8)
+        right = ttk.LabelFrame(body, text="Preview (256x256, shown 2x)", padding=8)
         right.pack(side="left", fill="both", expand=True)
-        self.canvas = tk.Label(right, text="Bitte zuerst ein Bild waehlen")
+        self.canvas = tk.Label(right, text="Choose an image first")
         self.canvas.pack(expand=True)
 
-    # ---------- Tab: Terrain-Nummern ----------
     def _build_numbers_tab(self, parent):
         info = ttk.Label(parent, justify="left", text=(
-            "Im Terrainbitmap zaehlt die PALETTENNUMMER (0-255), nicht die Farbe.\n"
-            "Die Farbe ist nur die Anzeige aus ig2_palette.act.\n"
-            "Bedeutung: gesichert/bekannt steht da, sonst 'offen' (per IG2-Probe bestaetigen)."))
+            "In a terrain bitmap the PALETTE NUMBER (0-255) decides the terrain, not the colour.\n"
+            "The colour shown here is only the display colour from ig2_palette.act.\n"
+            "Meaning: confirmed or observed entries are described, everything else is 'open'."))
         info.pack(anchor="w", pady=(0, 6))
-        cols = ("nr", "farbe", "bedeutung")
+        cols = ("nr", "colour", "meaning")
         tree = ttk.Treeview(parent, columns=cols, show="headings", height=20)
-        tree.heading("nr", text="Nr.")
-        tree.heading("farbe", text="Farbe (RGB)")
-        tree.heading("bedeutung", text="Bedeutung")
+        tree.heading("nr", text="No.")
+        tree.heading("colour", text="Colour (RGB)")
+        tree.heading("meaning", text="Meaning")
         tree.column("nr", width=60, anchor="center")
-        tree.column("farbe", width=150)
-        tree.column("bedeutung", width=560)
+        tree.column("colour", width=150)
+        tree.column("meaning", width=560)
         sb = ttk.Scrollbar(parent, orient="vertical", command=tree.yview)
         tree.configure(yscrollcommand=sb.set)
         tree.pack(side="left", fill="both", expand=True)
@@ -189,23 +203,23 @@ class App(tk.Tk):
         for i in range(256):
             rgb = self.palette[i]
             tree.insert("", "end", values=(i, f"{rgb[0]}, {rgb[1]}, {rgb[2]}",
-                                           KNOWN_MEANINGS.get(i, "offen")))
+                                           KNOWN_MEANINGS.get(i, "open")))
         ttk.Label(parent, justify="left", text=(
-            "Wasser ist nicht in der Palette enthalten (kein Blau). In der Vorschau wird erkanntes\n"
-            "Wasser nur zur Kontrolle blau gezeigt; in der BMP steht dort der Wasser-Index.")
+            "Water is not a colour in this palette. The preview shows detected water in blue only\n"
+            "as a visual check; the BMP contains the water palette number instead.")
         ).pack(side="bottom", anchor="w", pady=(6, 0))
 
-    # ---------- Aktionen ----------
+    # ---------- Actions ----------
     def choose_file(self):
         path = filedialog.askopenfilename(
-            title="Kartenbild waehlen",
-            filetypes=[("Bilder", "*.png *.jpg *.jpeg *.bmp"), ("Alle Dateien", "*.*")])
+            title="Choose map image",
+            filetypes=[("Images", "*.png *.jpg *.jpeg *.bmp"), ("All files", "*.*")])
         if not path:
             return
         try:
             self.arr = prepare(path)
         except Exception as e:
-            messagebox.showerror("Fehler", f"Bild konnte nicht geladen werden:\n{e}")
+            messagebox.showerror("Error", f"Image could not be loaded:\n{e}")
             return
         self.input_path = path
         self.file_label.config(text=os.path.basename(path))
@@ -226,10 +240,9 @@ class App(tk.Tk):
             return
         names = classify(self.arr, self.threshold.get())
         idx = build_index_map(names, self.current_index())
-        # Vorschau: Palettenfarben aus der IG2-Tabelle
         pal = np.array(self.palette, dtype=np.uint8)
         rgb = pal[idx]
-        # Nur Vorschau: erkanntes Wasser tief blau zeigen (IG2-Palette hat kein Blau)
+        # Preview only: show detected water in blue (the palette has no blue)
         rgb[names == "water"] = (17, 17, 255)
         img = Image.fromarray(rgb, mode="RGB").resize((MAP_SIZE * 2, MAP_SIZE * 2), Image.Resampling.NEAREST)
         self.preview_photo = ImageTk.PhotoImage(img)
@@ -243,11 +256,11 @@ class App(tk.Tk):
 
     def save(self):
         if self.arr is None:
-            messagebox.showinfo("Hinweis", "Bitte zuerst ein Bild waehlen.")
+            messagebox.showinfo("Note", "Please choose an image first.")
             return
         base = os.path.splitext(os.path.basename(self.input_path))[0]
         out = filedialog.asksaveasfilename(
-            title="BMP speichern", defaultextension=".bmp",
+            title="Save BMP", defaultextension=".bmp",
             initialfile=f"{base}_terrain.bmp", filetypes=[("BMP", "*.bmp")])
         if not out:
             return
@@ -255,22 +268,27 @@ class App(tk.Tk):
         names = classify(self.arr, self.threshold.get())
         save_bmp(build_index_map(names, index), out, self.palette)
         save_config(self.threshold.get(), index)
-        messagebox.showinfo("Fertig", f"Gespeichert:\n{out}\n\n256x256, 8-Bit-Palette (IG2).")
+        messagebox.showinfo("Done", f"Saved:\n{out}\n\n256x256, 8-bit palette (IG2).")
+
+
+def selftest():
+    p = load_palette()
+    assert len(p) == 256
+    test = np.zeros((MAP_SIZE, MAP_SIZE, 3), dtype=np.uint8)
+    test[:, :128] = (17, 17, 255)
+    test[:, 128:] = (0, 192, 0)
+    names = classify(test, 100)
+    idx = build_index_map(names, DEFAULT_INDEX)
+    path = os.path.join(HERE, "selftest.bmp")
+    save_bmp(idx, path, p)
+    back = Image.open(path)
+    assert back.mode == "P" and back.size == (MAP_SIZE, MAP_SIZE)
+    os.remove(path)
+    print("Selftest OK")
 
 
 if __name__ == "__main__":
     if "--selftest" in sys.argv:
-        # Kurztest ohne GUI
-        p = load_palette()
-        assert len(p) == 256
-        test = np.zeros((MAP_SIZE, MAP_SIZE, 3), dtype=np.uint8)
-        test[:, :128] = (17, 17, 255)
-        test[:, 128:] = (0, 192, 0)
-        names = classify(test, 100)
-        idx = build_index_map(names, DEFAULT_INDEX)
-        save_bmp(idx, os.path.join(HERE, "selftest.bmp"), p)
-        back = Image.open(os.path.join(HERE, "selftest.bmp"))
-        assert back.mode == "P" and back.size == (MAP_SIZE, MAP_SIZE)
-        print("Selftest OK")
+        selftest()
     else:
         App().mainloop()
