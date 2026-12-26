@@ -25,10 +25,10 @@ python ig2_terrain_gui.py
 | Nummer | Terrain | Status |
 |---|---|---|
 | 13 | Wasser (See) | im Editor-Test bestätigt |
-| 1 | Gras mittel | vermutlich |
-| 0 | Gras hell | vermutlich |
-| 2 | Gebirge | vermutlich |
-| 3 | braun (Wüste/Sand) | vermutlich, nicht bestätigt |
+| 1 | Gras mittel | im Editor-Test bestätigt h |
+| 0 | Gras hell | im Editor-Test bestätigt  |
+| 2 | Gebirge | im Editor-Test bestätigt h |
+| 3 | braun (Wüste/Sand) | im Editor-Test bestätigt  |
 
 Tiefes Meer ist noch nicht gefunden. Alles, was nicht bestätigt ist, bitte im Editor prüfen.
 
