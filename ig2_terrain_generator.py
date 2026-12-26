@@ -1,236 +1,276 @@
-# Copyright 2026  Volkan Sah
-# source: https://github.com/VolkanSah/Industry-Giant-2-Terrain-Map-Generator/
 """
-Industry Giant 2 - Terrain Map Generator
-=========================================
+IG2 Terrainbitmap Generator - GUI
+=================================
+- Bild auswaehlen (PNG/JPG/BMP), Wasser-Schwelle per Schieberegler justieren
+- Vorschau der erkannten Terrains
+- Palettenindex pro Terrain einstellbar (wird in ig2_terrain_config.json gespeichert)
+- Ausgabe: 256x256 8-Bit-BMP mit der IG2-Palette (ig2_palette.act)
 
-Generates 256x256 terrain maps for Industry Giant 2 from real-world map images.
-
-IMPORTANT LIMITATIONS:
-- IG2 Editor only supports 256x256 terrain bitmap imports (hardcoded engine limit)
-- Larger maps (512x512, 1024x1024) are NOT supported by the game's import function
-- This is a known limitation discovered after extensive testing with Claude.ai
-- For larger maps, you must build terrain manually in the IG2 Editor
-
-Developed collaboratively by a human and Claude.ai (Anthropic)
-After hours of research and testing, we confirmed 256x256 is the maximum possible.
-
-Usage:
-    python ig2_terrain_generator.py
-
-Requirements:
-    - Python 3.7+
-    - Pillow (PIL): pip install pillow
-    - NumPy: pip install numpy
-
-Author: Community contribution
-License: MIT
+Benoetigt: Python 3, Pillow, NumPy  (tkinter ist bei python.org-Installern dabei)
+    pip install pillow numpy
 """
+import json
+import os
+import sys
+import tkinter as tk
+from tkinter import filedialog, messagebox, ttk
 
-from PIL import Image
 import numpy as np
+from PIL import Image, ImageTk
 
-# IG2 Terrain Colors (exact RGB values from Steam community documentation)
-# Source: https://steamcommunity.com/app/271360/discussions/
-IG2_TERRAIN_COLORS = {
-    'water': (17, 17, 255),         # Blue - deep water
-    'grass_light': (128, 255, 128), # Light green - grassland
-    'grass_mid': (0, 192, 0),       # Medium green - grass
-    'mountain': (73, 71, 71),       # Gray - mountains/mineral desert
-    'cliff': (255, 0, 255)          # Pink/Magenta - steep cliffs
+HERE = os.path.dirname(os.path.abspath(__file__))
+PALETTE_FILE = os.path.join(HERE, "ig2_palette.act")
+CONFIG_FILE = os.path.join(HERE, "ig2_terrain_config.json")
+MAP_SIZE = 256
+
+# Terrains, die das Skript unterscheiden kann (Reihenfolge = Anzeige in der GUI)
+TERRAINS = [
+    ("water",       "Wasser"),
+    ("grass_mid",   "Gras (mittel)"),
+    ("grass_light", "Gras (hell) / Wueste"),
+    ("mountain",    "Gebirge / Gestein"),
+    ("cliff",       "Klippe"),
+]
+
+# Gesicherte Bedeutungen (Stand: Recherche). Alles andere = "offen".
+KNOWN_MEANINGS = {
+    0: "weiss - vermutlich Standard/Leerfeld (nicht bestaetigt)",
+    11: "Sumpf? (Steam-Thread, Hinweis aus Einzeltest, nicht bestaetigt)",
 }
 
-def generate_terrain_map(input_image_path, output_bmp_path, 
-                        blue_threshold=100, enable_debug=False):
-    """
-    Generate IG2-compatible terrain map from a colored map image.
-    
-    This function converts real-world maps (e.g., from atlas sources) into
-    Industry Giant 2 terrain bitmaps. It detects water (blue areas) and land
-    (green/gray/beige areas) and assigns appropriate IG2 terrain colors.
-    
-    Args:
-        input_image_path (str): Path to input map image (PNG, JPG, etc.)
-        output_bmp_path (str): Path for output BMP file (must end in .bmp)
-        blue_threshold (int): Threshold for water detection (50-150)
-                             Higher = less water detected
-                             Lower = more water detected
-                             Default 100 works well for most maps
-        enable_debug (bool): If True, generates debug visualization images
-    
-    Returns:
-        None
-    
-    Raises:
-        FileNotFoundError: If input image doesn't exist
-        ValueError: If image cannot be processed
-    
-    Example:
-        >>> generate_terrain_map("europe.png", "europe_terrain.bmp")
-        >>> generate_terrain_map("asia.jpg", "asia_terrain.bmp", blue_threshold=80)
-    """
-    
-    # Fixed size - IG2 Editor limitation (cannot import larger than 256x256)
-    MAP_SIZE = 256
-    SIZE = (MAP_SIZE, MAP_SIZE)
-    
-    print(f"Loading image: {input_image_path}")
-    
-    # Load and resize image
-    img = Image.open(input_image_path).convert("RGB")
-    img = img.resize(SIZE, Image.Resampling.LANCZOS)
-    arr = np.array(img)
-    
-    # Extract RGB channels for analysis
-    r = arr[:, :, 0].astype(float)
-    g = arr[:, :, 1].astype(float)
-    b = arr[:, :, 2].astype(float)
-    
-    # Water detection algorithm:
-    # A pixel is water if:
-    # - Blue channel is dominant (higher than red and green)
-    # - Blue value exceeds threshold
-    is_blue = (b > r + 20) & (b > g + 20) & (b > blue_threshold)
-    water_mask = is_blue
-    
-    # Initialize terrain array (will hold final IG2 colors)
-    terrain = np.zeros((SIZE[0], SIZE[1], 3), dtype=np.uint8)
-    
-    # Assign water terrain
-    terrain[water_mask] = IG2_TERRAIN_COLORS['water']
-    
-    # Process land areas
-    land_mask = ~water_mask
-    
-    if np.any(land_mask):
-        # Green areas = Grassland (typical for Europe, fertile regions)
-        is_green = (g > r) & (g > b) & land_mask
-        terrain[is_green] = IG2_TERRAIN_COLORS['grass_mid']
-        
-        # Gray/White areas = Mountains/Snow (Scandinavia, Alps, etc.)
-        gray_level = (r + g + b) / 3
-        is_gray = (np.abs(r - g) < 30) & (np.abs(g - b) < 30) & land_mask
-        terrain[is_gray & (gray_level > 180)] = IG2_TERRAIN_COLORS['mountain']
-        terrain[is_gray & (gray_level <= 180)] = IG2_TERRAIN_COLORS['grass_light']
-        
-        # Beige/Yellow areas = Desert -> Light grass (North Africa, deserts)
-        is_beige = (r > g) & (g > b) & land_mask
-        terrain[is_beige] = IG2_TERRAIN_COLORS['grass_light']
-        
-        # Any remaining unassigned land -> Medium grass (fallback)
-        unassigned = land_mask & (terrain.sum(axis=2) == 0)
-        terrain[unassigned] = IG2_TERRAIN_COLORS['grass_mid']
-    
-    # Debug visualization (optional)
-    if enable_debug:
-        # Water mask visualization (blue=water, green=land)
-        debug = np.zeros_like(arr)
-        debug[water_mask] = [0, 0, 255]
-        debug[~water_mask] = [0, 255, 0]
-        Image.fromarray(debug).save("debug_water_detection.png")
-        
-        # Final terrain colors
-        Image.fromarray(terrain).save("debug_terrain_colors.png")
-        
-        print("✓ Debug images created:")
-        print("  - debug_water_detection.png (blue=water, green=land)")
-        print("  - debug_terrain_colors.png (final IG2 colors)")
-    
-    # Save as 8-bit palette BMP (required by IG2)
-    # The game requires 256-color palette format, not 24-bit RGB
-    result = Image.fromarray(terrain, mode='RGB')
-    result = result.convert('P', palette=Image.ADAPTIVE, colors=256)
-    result.save(output_bmp_path, "BMP")
-    
-    # Statistics
-    total_pixels = SIZE[0] * SIZE[1]
-    water_pixels = np.sum(water_mask)
-    land_pixels = np.sum(land_mask)
-    
-    print(f"\n✓ Terrain map created successfully!")
-    print(f"  Output: {output_bmp_path}")
-    print(f"  Size: {MAP_SIZE}x{MAP_SIZE} (max supported by IG2)")
-    print(f"  Format: 8-bit palette BMP")
-    print(f"  Water: {water_pixels} pixels ({100*water_pixels/total_pixels:.1f}%)")
-    print(f"  Land:  {land_pixels} pixels ({100*land_pixels/total_pixels:.1f}%)")
-    
-    # Warnings
-    if water_pixels < total_pixels * 0.1:
-        print(f"\n⚠ Warning: Low water detection ({100*water_pixels/total_pixels:.1f}%)")
-        print("  Try lowering blue_threshold (e.g., 80 or 70)")
-    elif water_pixels > total_pixels * 0.8:
-        print(f"\n⚠ Warning: High water detection ({100*water_pixels/total_pixels:.1f}%)")
-        print("  Try raising blue_threshold (e.g., 120 or 130)")
+# Platzhalter: Indizes muessen per IG2-Test bestaetigt werden
+DEFAULT_INDEX = {"water": 0, "grass_mid": 1, "grass_light": 2, "mountain": 3, "cliff": 4}
 
 
-def batch_generate_thresholds(input_image_path, output_prefix="test"):
-    """
-    Generate multiple terrain maps with different water detection thresholds.
-    Useful for finding the optimal threshold for your specific map.
-    
-    Args:
-        input_image_path (str): Path to input map image
-        output_prefix (str): Prefix for output files
-    
-    Creates 4 files:
-        - {prefix}_threshold70.bmp
-        - {prefix}_threshold90.bmp
-        - {prefix}_threshold110.bmp
-        - {prefix}_threshold130.bmp
-    """
-    print("=== Batch Generation: Testing Multiple Thresholds ===\n")
-    
-    thresholds = [70, 90, 110, 130]
-    
-    for threshold in thresholds:
-        output = f"{output_prefix}_threshold{threshold}.bmp"
-        print(f"Generating with threshold={threshold}...")
-        generate_terrain_map(input_image_path, output, 
-                           blue_threshold=threshold, 
-                           enable_debug=False)
-        print()
-    
-    print("✓ Batch generation complete!")
-    print(f"  Created {len(thresholds)} variants")
-    print("  Test each BMP in IG2 Editor to find the best result")
+def load_palette(path=PALETTE_FILE):
+    data = open(path, "rb").read()
+    if len(data) < 768:
+        raise ValueError("Palettendatei zu kurz: " + path)
+    return [tuple(data[i:i + 3]) for i in range(0, 768, 3)]
 
 
-# =============================================================================
-# MAIN EXECUTION
-# =============================================================================
+def load_config():
+    if os.path.exists(CONFIG_FILE):
+        with open(CONFIG_FILE, "r", encoding="utf-8") as f:
+            cfg = json.load(f)
+        return {"threshold": cfg.get("threshold", 100),
+                "index": {k: int(cfg.get("index", {}).get(k, DEFAULT_INDEX[k])) for k in DEFAULT_INDEX}}
+    return {"threshold": 100, "index": dict(DEFAULT_INDEX)}
+
+
+def save_config(threshold, index):
+    with open(CONFIG_FILE, "w", encoding="utf-8") as f:
+        json.dump({"threshold": threshold, "index": index}, f, indent=2)
+
+
+def classify(arr, blue_threshold):
+    """Liefert pro Pixel einen Terrain-Namen (Heuristik aus dem Original-Skript)."""
+    r, g, b = [arr[:, :, i].astype(float) for i in range(3)]
+    water = (b > r + 20) & (b > g + 20) & (b > blue_threshold)
+    land = ~water
+    names = np.full(arr.shape[:2], "grass_mid", dtype=object)
+    names[land & (g > r) & (g > b)] = "grass_mid"
+    gray = (np.abs(r - g) < 30) & (np.abs(g - b) < 30) & land
+    level = (r + g + b) / 3
+    names[gray & (level > 180)] = "mountain"
+    names[gray & (level <= 180)] = "grass_light"
+    names[land & (r > g) & (g > b)] = "grass_light"
+    names[water] = "water"
+    return names
+
+
+def prepare(input_path):
+    img = Image.open(input_path).convert("RGB")
+    img = img.resize((MAP_SIZE, MAP_SIZE), Image.Resampling.LANCZOS)
+    return np.array(img)
+
+
+def build_index_map(names, index):
+    idx = np.zeros((MAP_SIZE, MAP_SIZE), dtype=np.uint8)
+    for key, value in index.items():
+        idx[names == key] = value
+    return idx
+
+
+def save_bmp(idx, out_path, palette):
+    im = Image.fromarray(idx, mode="P")
+    flat = [c for t in palette for c in t]
+    im.putpalette(flat)
+    im.save(out_path, "BMP")
+
+
+class App(tk.Tk):
+    def __init__(self):
+        super().__init__()
+        self.title("IG2 Terrainbitmap Generator")
+        self.geometry("880x620")
+        self.minsize(820, 560)
+
+        self.palette = load_palette()
+        cfg = load_config()
+        self.input_path = None
+        self.arr = None
+        self.threshold = tk.IntVar(value=cfg["threshold"])
+        self.index_vars = {k: tk.IntVar(value=cfg["index"][k]) for k, _ in TERRAINS}
+        self.preview_photo = None
+
+        self._build_ui()
+        self.threshold.trace_add("write", lambda *a: self.update_preview())
+        for v in self.index_vars.values():
+            v.trace_add("write", lambda *a: self.update_preview())
+
+    # ---------- UI ----------
+    def _build_ui(self):
+        top = ttk.Frame(self, padding=8)
+        top.pack(fill="x")
+        ttk.Button(top, text="Bild waehlen ...", command=self.choose_file).pack(side="left")
+        self.file_label = ttk.Label(top, text="(keine Datei)")
+        self.file_label.pack(side="left", padx=10)
+
+        self.nb = ttk.Notebook(self)
+        self.nb.pack(fill="both", expand=True, padx=8, pady=(0, 8))
+        map_tab = ttk.Frame(self.nb, padding=8)
+        nums_tab = ttk.Frame(self.nb, padding=8)
+        self.nb.add(map_tab, text="Karte")
+        self.nb.add(nums_tab, text="Terrain-Nummern")
+        self._build_numbers_tab(nums_tab)
+        body = ttk.Frame(map_tab)
+        body.pack(fill="both", expand=True)
+
+        left = ttk.Frame(body)
+        left.pack(side="left", fill="y", padx=(0, 12))
+
+        thr = ttk.LabelFrame(left, text="Wasser-Erkennung", padding=8)
+        thr.pack(fill="x")
+        ttk.Label(thr, text="Blau-Schwelle (50-150):").pack(anchor="w")
+        ttk.Scale(thr, from_=50, to=150, orient="horizontal", length=260,
+                  command=lambda v: self.threshold.set(int(float(v)))).pack(anchor="w")
+        ttk.Label(thr, textvariable=self.threshold).pack(anchor="w")
+        ttk.Label(thr, text="niedriger = mehr Wasser, hoeher = weniger", foreground="#555").pack(anchor="w")
+
+        idx = ttk.LabelFrame(left, text="Palettenindex je Terrain (0-255)", padding=8)
+        idx.pack(fill="x", pady=10)
+        for key, label in TERRAINS:
+            row = ttk.Frame(idx)
+            row.pack(fill="x", pady=2)
+            ttk.Label(row, text=label, width=22).pack(side="left")
+            ttk.Spinbox(row, from_=0, to=255, width=6, textvariable=self.index_vars[key]).pack(side="left")
+        ttk.Label(idx, text="Indizes erst nach IG2-Test setzen!", foreground="#b00").pack(anchor="w", pady=(6, 0))
+
+        self.stats = ttk.Label(left, text="", justify="left")
+        self.stats.pack(anchor="w", pady=6)
+
+        ttk.Button(left, text="Speichern als BMP ...", command=self.save).pack(anchor="w", pady=6)
+
+        right = ttk.LabelFrame(body, text="Vorschau (256x256, 2x)", padding=8)
+        right.pack(side="left", fill="both", expand=True)
+        self.canvas = tk.Label(right, text="Bitte zuerst ein Bild waehlen")
+        self.canvas.pack(expand=True)
+
+    # ---------- Tab: Terrain-Nummern ----------
+    def _build_numbers_tab(self, parent):
+        info = ttk.Label(parent, justify="left", text=(
+            "Im Terrainbitmap zaehlt die PALETTENNUMMER (0-255), nicht die Farbe.\n"
+            "Die Farbe ist nur die Anzeige aus ig2_palette.act.\n"
+            "Bedeutung: gesichert/bekannt steht da, sonst 'offen' (per IG2-Probe bestaetigen)."))
+        info.pack(anchor="w", pady=(0, 6))
+        cols = ("nr", "farbe", "bedeutung")
+        tree = ttk.Treeview(parent, columns=cols, show="headings", height=20)
+        tree.heading("nr", text="Nr.")
+        tree.heading("farbe", text="Farbe (RGB)")
+        tree.heading("bedeutung", text="Bedeutung")
+        tree.column("nr", width=60, anchor="center")
+        tree.column("farbe", width=150)
+        tree.column("bedeutung", width=560)
+        sb = ttk.Scrollbar(parent, orient="vertical", command=tree.yview)
+        tree.configure(yscrollcommand=sb.set)
+        tree.pack(side="left", fill="both", expand=True)
+        sb.pack(side="left", fill="y")
+        for i in range(256):
+            rgb = self.palette[i]
+            tree.insert("", "end", values=(i, f"{rgb[0]}, {rgb[1]}, {rgb[2]}",
+                                           KNOWN_MEANINGS.get(i, "offen")))
+        ttk.Label(parent, justify="left", text=(
+            "Wasser ist nicht in der Palette enthalten (kein Blau). In der Vorschau wird erkanntes\n"
+            "Wasser nur zur Kontrolle blau gezeigt; in der BMP steht dort der Wasser-Index.")
+        ).pack(side="bottom", anchor="w", pady=(6, 0))
+
+    # ---------- Aktionen ----------
+    def choose_file(self):
+        path = filedialog.askopenfilename(
+            title="Kartenbild waehlen",
+            filetypes=[("Bilder", "*.png *.jpg *.jpeg *.bmp"), ("Alle Dateien", "*.*")])
+        if not path:
+            return
+        try:
+            self.arr = prepare(path)
+        except Exception as e:
+            messagebox.showerror("Fehler", f"Bild konnte nicht geladen werden:\n{e}")
+            return
+        self.input_path = path
+        self.file_label.config(text=os.path.basename(path))
+        self.update_preview()
+
+    def current_index(self):
+        out = {}
+        for key, var in self.index_vars.items():
+            try:
+                v = int(var.get())
+            except (tk.TclError, ValueError):
+                v = 0
+            out[key] = max(0, min(255, v))
+        return out
+
+    def update_preview(self):
+        if self.arr is None:
+            return
+        names = classify(self.arr, self.threshold.get())
+        idx = build_index_map(names, self.current_index())
+        # Vorschau: Palettenfarben aus der IG2-Tabelle
+        pal = np.array(self.palette, dtype=np.uint8)
+        rgb = pal[idx]
+        # Nur Vorschau: erkanntes Wasser tief blau zeigen (IG2-Palette hat kein Blau)
+        rgb[names == "water"] = (17, 17, 255)
+        img = Image.fromarray(rgb, mode="RGB").resize((MAP_SIZE * 2, MAP_SIZE * 2), Image.Resampling.NEAREST)
+        self.preview_photo = ImageTk.PhotoImage(img)
+        self.canvas.config(image=self.preview_photo, text="")
+        total = MAP_SIZE * MAP_SIZE
+        lines = []
+        for key, label in TERRAINS:
+            n = int(np.sum(names == key))
+            lines.append(f"{label}: {100 * n / total:.1f} %")
+        self.stats.config(text="\n".join(lines))
+
+    def save(self):
+        if self.arr is None:
+            messagebox.showinfo("Hinweis", "Bitte zuerst ein Bild waehlen.")
+            return
+        base = os.path.splitext(os.path.basename(self.input_path))[0]
+        out = filedialog.asksaveasfilename(
+            title="BMP speichern", defaultextension=".bmp",
+            initialfile=f"{base}_terrain.bmp", filetypes=[("BMP", "*.bmp")])
+        if not out:
+            return
+        index = self.current_index()
+        names = classify(self.arr, self.threshold.get())
+        save_bmp(build_index_map(names, index), out, self.palette)
+        save_config(self.threshold.get(), index)
+        messagebox.showinfo("Fertig", f"Gespeichert:\n{out}\n\n256x256, 8-Bit-Palette (IG2).")
+
 
 if __name__ == "__main__":
-    # Configuration
-    INPUT_MAP = "europa.png"  # <-- Change this to your map image
-    
-    # Generate single terrain map with debug output
-    print("=" * 60)
-    print("Industry Giant 2 - Terrain Map Generator")
-    print("=" * 60)
-    print()
-    
-    generate_terrain_map(
-        input_image_path=INPUT_MAP,
-        output_bmp_path="terrain_output.bmp",
-        blue_threshold=100,      # Adjust if water detection is off
-        enable_debug=True        # Creates debug visualization images
-    )
-    
-    print("\n" + "=" * 60)
-    print("HOW TO USE IN IG2 EDITOR:")
-    print("=" * 60)
-    print("1. Open Industry Giant 2 Map Editor")
-    print("2. Create new map (File -> New)")
-    print("3. Set size to 256x256")
-    print("4. Import terrain: Terrain -> Load Terrainbitmap")
-    print("5. Select the generated .bmp file")
-    print("6. Save your map and start building!")
-    print()
-    print("NOTE: 256x256 is the maximum size supported by IG2's")
-    print("      terrain import feature. Larger maps must be")
-    print("      created manually in the editor.")
-    print("=" * 60)
-    
-    # Optional: Uncomment to test multiple thresholds
-    # print("\n")
-    # batch_generate_thresholds(INPUT_MAP, output_prefix="europe")
+    if "--selftest" in sys.argv:
+        # Kurztest ohne GUI
+        p = load_palette()
+        assert len(p) == 256
+        test = np.zeros((MAP_SIZE, MAP_SIZE, 3), dtype=np.uint8)
+        test[:, :128] = (17, 17, 255)
+        test[:, 128:] = (0, 192, 0)
+        names = classify(test, 100)
+        idx = build_index_map(names, DEFAULT_INDEX)
+        save_bmp(idx, os.path.join(HERE, "selftest.bmp"), p)
+        back = Image.open(os.path.join(HERE, "selftest.bmp"))
+        assert back.mode == "P" and back.size == (MAP_SIZE, MAP_SIZE)
+        print("Selftest OK")
+    else:
+        App().mainloop()
