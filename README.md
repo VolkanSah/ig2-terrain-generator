@@ -36,12 +36,4 @@ Tiefes Meer ist noch nicht gefunden. Alles, was nicht bestätigt ist, bitte im E
 
 - Nur 256×256. Größere Terrainbitmaps werden vom Import nicht übernommen.
 - Städte, Straßen und Industrie lassen sich über das Bitmap nicht setzen.
-- Die Erkennung arbeitet mit Farbregeln. Gebirge in bunten Karten werden oft als Gras erkannt.
 
-## Dateien
-
-- `ig2_terrain_gui.py` – Oberfläche und Generator
-- `ig2_palette.act` – IG2-Palette (muss neben dem Skript liegen)
-- `ig2_terrain_generator_v2.py` – alter Entwurf, nicht mehr nötig
-- `probe_*.bmp` – Testdateien zum Ablesen der Nummern im Editor
-- `ig2_palette_uebersicht.md` – Übersicht, was belegt ist
